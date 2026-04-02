@@ -144,7 +144,8 @@ fn handle_client(stream: UnixStream, state: Arc<ServiceState>) -> io::Result<()>
         };
 
         if req.v != PROTOCOL_VERSION {
-            let resp = ResponseEnvelope::err(req.id, "version_mismatch", "protocol version mismatch");
+            let resp =
+                ResponseEnvelope::err(req.id, "version_mismatch", "protocol version mismatch");
             let _ = write_json(&writer, &resp);
             break;
         }
@@ -162,7 +163,8 @@ fn handle_client(stream: UnixStream, state: Arc<ServiceState>) -> io::Result<()>
         let response = match req.method.as_str() {
             "hello" => {
                 let params: HelloParams = parse_params(req.params)?;
-                if params.protocol_min > PROTOCOL_VERSION || params.protocol_max < PROTOCOL_VERSION {
+                if params.protocol_min > PROTOCOL_VERSION || params.protocol_max < PROTOCOL_VERSION
+                {
                     ResponseEnvelope::err(req.id, "version_mismatch", "protocol range mismatch")
                 } else {
                     hello_done = true;
@@ -184,13 +186,22 @@ fn handle_client(stream: UnixStream, state: Arc<ServiceState>) -> io::Result<()>
             }
             "open" => {
                 if windows.len() >= MAX_WINDOWS_PER_CONNECTION {
-                    ResponseEnvelope::err(req.id, "payload_too_large", "too many open windows on this connection")
+                    ResponseEnvelope::err(
+                        req.id,
+                        "payload_too_large",
+                        "too many open windows on this connection",
+                    )
                 } else {
                     let params: OpenParams = parse_params(req.params)?;
-                    if let Err(resp) = validate_source_and_options(&params.source, &params.options, &req.id) {
-                        resp
+                    if let Err(resp) =
+                        validate_source_and_options(&params.source, &params.options, &req.id)
+                    {
+                        *resp
                     } else {
-                        let window_id = format!("win_{}", state.next_window_id.fetch_add(1, Ordering::SeqCst));
+                        let window_id = format!(
+                            "win_{}",
+                            state.next_window_id.fetch_add(1, Ordering::SeqCst)
+                        );
                         let sink = Arc::new(ConnectionSink {
                             writer: Arc::clone(&writer),
                             window_id: window_id.clone(),
@@ -208,8 +219,10 @@ fn handle_client(stream: UnixStream, state: Arc<ServiceState>) -> io::Result<()>
             }
             "prompt" => {
                 let params: PromptParams = parse_params(req.params)?;
-                if let Err(resp) = validate_source_and_options(&params.source, &params.options, &req.id) {
-                    resp
+                if let Err(resp) =
+                    validate_source_and_options(&params.source, &params.options, &req.id)
+                {
+                    *resp
                 } else {
                     match state.backend.prompt(params.source, params.options) {
                         Ok(value) => ResponseEnvelope::ok(req.id, json!({ "value": value })),
@@ -220,11 +233,17 @@ fn handle_client(stream: UnixStream, state: Arc<ServiceState>) -> io::Result<()>
             "update" => {
                 let params: UpdateParams = parse_params(req.params)?;
                 if let Some(window) = windows.get_mut(&params.window_id) {
-                    if let Some(js) = &params.patch.js && js.len() > MAX_JS_BYTES {
+                    if let Some(js) = &params.patch.js
+                        && js.len() > MAX_JS_BYTES
+                    {
                         ResponseEnvelope::err(req.id, "payload_too_large", "js exceeds limit")
-                    } else if let Some(html) = &params.patch.html && html.len() > MAX_HTML_BYTES {
+                    } else if let Some(html) = &params.patch.html
+                        && html.len() > MAX_HTML_BYTES
+                    {
                         ResponseEnvelope::err(req.id, "payload_too_large", "html exceeds limit")
-                    } else if let Some(url) = &params.patch.url && url.is_empty() {
+                    } else if let Some(url) = &params.patch.url
+                        && url.is_empty()
+                    {
                         ResponseEnvelope::err(req.id, "invalid_request", "url must not be empty")
                     } else {
                         match window.update(&params.patch) {
@@ -275,18 +294,32 @@ fn validate_source_and_options(
     source: &Source,
     options: &WindowOptions,
     request_id: &str,
-) -> Result<(), ResponseEnvelope> {
+) -> Result<(), Box<ResponseEnvelope>> {
     match source {
         Source::Html { html } if html.len() > MAX_HTML_BYTES => {
-            return Err(ResponseEnvelope::err(request_id, "payload_too_large", "html exceeds limit"));
+            return Err(Box::new(ResponseEnvelope::err(
+                request_id,
+                "payload_too_large",
+                "html exceeds limit",
+            )));
         }
         Source::Url { url } if url.is_empty() => {
-            return Err(ResponseEnvelope::err(request_id, "invalid_request", "url must not be empty"));
+            return Err(Box::new(ResponseEnvelope::err(
+                request_id,
+                "invalid_request",
+                "url must not be empty",
+            )));
         }
         _ => {}
     }
-    if let Some(title) = &options.title && title.len() > MAX_TITLE_BYTES {
-        return Err(ResponseEnvelope::err(request_id, "payload_too_large", "title exceeds limit"));
+    if let Some(title) = &options.title
+        && title.len() > MAX_TITLE_BYTES
+    {
+        return Err(Box::new(ResponseEnvelope::err(
+            request_id,
+            "payload_too_large",
+            "title exceeds limit",
+        )));
     }
     Ok(())
 }
@@ -298,15 +331,24 @@ struct ConnectionSink {
 
 impl EventSink for ConnectionSink {
     fn ready(&self, data: Value) {
-        let _ = write_json(&self.writer, &EventEnvelope::new("window.ready", self.window_id.clone(), data));
+        let _ = write_json(
+            &self.writer,
+            &EventEnvelope::new("window.ready", self.window_id.clone(), data),
+        );
     }
 
     fn message(&self, data: Value) {
-        let _ = write_json(&self.writer, &EventEnvelope::new("window.message", self.window_id.clone(), data));
+        let _ = write_json(
+            &self.writer,
+            &EventEnvelope::new("window.message", self.window_id.clone(), data),
+        );
     }
 
     fn closed(&self) {
-        let _ = write_json(&self.writer, &EventEnvelope::new("window.closed", self.window_id.clone(), json!({})));
+        let _ = write_json(
+            &self.writer,
+            &EventEnvelope::new("window.closed", self.window_id.clone(), json!({})),
+        );
     }
 
     fn error(&self, code: &str, message: &str) {
@@ -370,34 +412,42 @@ mod tests {
         let read_stream = stream.try_clone().unwrap();
         let mut reader = BufReader::new(read_stream);
 
-        writeln!(stream, "{}", serde_json::json!({
-            "v": 1,
-            "kind": "request",
-            "id": "req1",
-            "method": "hello",
-            "params": {
-                "client_name": "test",
-                "client_version": "0.1.0",
-                "protocol_min": 1,
-                "protocol_max": 1
-            }
-        }))
+        writeln!(
+            stream,
+            "{}",
+            serde_json::json!({
+                "v": 1,
+                "kind": "request",
+                "id": "req1",
+                "method": "hello",
+                "params": {
+                    "client_name": "test",
+                    "client_version": "0.1.0",
+                    "protocol_min": 1,
+                    "protocol_max": 1
+                }
+            })
+        )
         .unwrap();
         let mut line = String::new();
         reader.read_line(&mut line).unwrap();
         let hello: Value = serde_json::from_str(line.trim()).unwrap();
         assert_eq!(hello["ok"], true);
 
-        writeln!(stream, "{}", serde_json::json!({
-            "v": 1,
-            "kind": "request",
-            "id": "req2",
-            "method": "open",
-            "params": {
-                "source": { "kind": "html", "html": "<html></html>" },
-                "options": { "title": "Test" }
-            }
-        }))
+        writeln!(
+            stream,
+            "{}",
+            serde_json::json!({
+                "v": 1,
+                "kind": "request",
+                "id": "req2",
+                "method": "open",
+                "params": {
+                    "source": { "kind": "html", "html": "<html></html>" },
+                    "options": { "title": "Test" }
+                }
+            })
+        )
         .unwrap();
         line.clear();
         reader.read_line(&mut line).unwrap();
@@ -410,16 +460,20 @@ mod tests {
         let event: Value = serde_json::from_str(line.trim()).unwrap();
         assert_eq!(event["event"], "window.ready");
 
-        writeln!(stream, "{}", serde_json::json!({
-            "v": 1,
-            "kind": "request",
-            "id": "req3",
-            "method": "update",
-            "params": {
-                "window_id": window_id,
-                "patch": { "js": "__emit:{\"ok\":true}" }
-            }
-        }))
+        writeln!(
+            stream,
+            "{}",
+            serde_json::json!({
+                "v": 1,
+                "kind": "request",
+                "id": "req3",
+                "method": "update",
+                "params": {
+                    "window_id": window_id,
+                    "patch": { "js": "__emit:{\"ok\":true}" }
+                }
+            })
+        )
         .unwrap();
         line.clear();
         reader.read_line(&mut line).unwrap();
@@ -432,15 +486,19 @@ mod tests {
         assert_eq!(message["event"], "window.message");
         assert_eq!(message["data"]["ok"], true);
 
-        writeln!(stream, "{}", serde_json::json!({
-            "v": 1,
-            "kind": "request",
-            "id": "req4",
-            "method": "close",
-            "params": {
-                "window_id": open["result"]["window_id"]
-            }
-        }))
+        writeln!(
+            stream,
+            "{}",
+            serde_json::json!({
+                "v": 1,
+                "kind": "request",
+                "id": "req4",
+                "method": "close",
+                "params": {
+                    "window_id": open["result"]["window_id"]
+                }
+            })
+        )
         .unwrap();
         line.clear();
         reader.read_line(&mut line).unwrap();

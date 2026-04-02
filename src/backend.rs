@@ -49,6 +49,12 @@ impl StubBackend {
     }
 }
 
+impl Default for StubBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Backend for StubBackend {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
@@ -106,7 +112,8 @@ impl WindowHandle for StubWindow {
     fn update(&mut self, patch: &UpdatePatch) -> Result<(), String> {
         if let Some(js) = &patch.js {
             if let Some(payload) = js.strip_prefix("__emit:") {
-                let parsed = serde_json::from_str::<Value>(payload).map_err(|err| err.to_string())?;
+                let parsed =
+                    serde_json::from_str::<Value>(payload).map_err(|err| err.to_string())?;
                 let sink = Arc::clone(&self.sink);
                 thread::spawn(move || {
                     thread::sleep(Duration::from_millis(5));
@@ -285,10 +292,13 @@ struct ProcessWindow {
 impl WindowHandle for ProcessWindow {
     fn update(&mut self, patch: &UpdatePatch) -> Result<(), String> {
         if let Some(html) = &patch.html {
-            write_command(&self.stdin, &json!({
-                "type": "html",
-                "html": base64::engine::general_purpose::STANDARD.encode(html.as_bytes()),
-            }))?;
+            write_command(
+                &self.stdin,
+                &json!({
+                    "type": "html",
+                    "html": base64::engine::general_purpose::STANDARD.encode(html.as_bytes()),
+                }),
+            )?;
         }
         if let Some(url) = &patch.url {
             write_command(&self.stdin, &json!({ "type": "url", "url": url }))?;
@@ -344,12 +354,18 @@ fn build_args(options: &WindowOptions) -> Vec<String> {
     push_pair(
         &mut args,
         "--cursor-offset-x",
-        options.cursor_offset.as_ref().and_then(|v| v.x.map(|x| x.to_string())),
+        options
+            .cursor_offset
+            .as_ref()
+            .and_then(|v| v.x.map(|x| x.to_string())),
     );
     push_pair(
         &mut args,
         "--cursor-offset-y",
-        options.cursor_offset.as_ref().and_then(|v| v.y.map(|y| y.to_string())),
+        options
+            .cursor_offset
+            .as_ref()
+            .and_then(|v| v.y.map(|y| y.to_string())),
     );
     push_pair(&mut args, "--cursor-anchor", options.cursor_anchor.clone());
     push_pair(&mut args, "--follow-mode", options.follow_mode.clone());
@@ -397,7 +413,9 @@ fn source_command(source: &Source) -> Value {
 fn write_command(stdin: &Arc<Mutex<ChildStdin>>, value: &Value) -> Result<(), String> {
     let line = serde_json::to_string(value).map_err(|err| err.to_string())?;
     let mut stdin = stdin.lock().unwrap();
-    stdin.write_all(line.as_bytes()).map_err(|err| err.to_string())?;
+    stdin
+        .write_all(line.as_bytes())
+        .map_err(|err| err.to_string())?;
     stdin.write_all(b"\n").map_err(|err| err.to_string())?;
     stdin.flush().map_err(|err| err.to_string())
 }
@@ -454,7 +472,9 @@ mod tests {
             let _ = self.tx.send(("closed".to_owned(), Value::Null));
         }
         fn error(&self, _code: &str, message: &str) {
-            let _ = self.tx.send(("error".to_owned(), Value::String(message.to_owned())));
+            let _ = self
+                .tx
+                .send(("error".to_owned(), Value::String(message.to_owned())));
         }
     }
 

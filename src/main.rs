@@ -12,7 +12,11 @@ use glimpse_host_ui::service::{ServiceOptions, run};
 struct Args {
     #[arg(long)]
     socket: PathBuf,
-    #[arg(long, default_value_t = 30000, help = "Idle shutdown timeout in ms (0 disables idle shutdown)")]
+    #[arg(
+        long,
+        default_value_t = 30000,
+        help = "Idle shutdown timeout in ms (0 disables idle shutdown)"
+    )]
     idle_timeout_ms: u64,
     #[arg(long, default_value = "stub")]
     renderer: String,
@@ -36,7 +40,11 @@ fn main() {
 
     let backend: Arc<dyn glimpse_host_ui::backend::Backend> = match renderer.as_str() {
         "process" | "glimpse" => {
-            let Some(binary) = renderer_bin.or_else(|| std::env::var("GLIMPSE_RENDERER_BIN").ok().map(PathBuf::from)) else {
+            let Some(binary) = renderer_bin.or_else(|| {
+                std::env::var("GLIMPSE_RENDERER_BIN")
+                    .ok()
+                    .map(PathBuf::from)
+            }) else {
                 eprintln!("glimpse-host-ui: --renderer-bin is required for renderer=process");
                 std::process::exit(2);
             };
