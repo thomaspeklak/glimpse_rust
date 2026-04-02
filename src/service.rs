@@ -52,6 +52,10 @@ impl ServiceState {
     }
 }
 
+fn idle_shutdown_enabled(idle_timeout: Duration) -> bool {
+    !idle_timeout.is_zero()
+}
+
 pub fn run(options: ServiceOptions, backend: Arc<dyn Backend>) -> io::Result<()> {
     if let Some(parent) = options.socket_path.parent() {
         fs::create_dir_all(parent)?;
@@ -72,6 +76,7 @@ pub fn run(options: ServiceOptions, backend: Arc<dyn Backend>) -> io::Result<()>
         eprintln!("[glimpse_host_ui] renderer_bin={}", bin.display());
     }
 
+    let idle_timeout_enabled = idle_shutdown_enabled(options.idle_timeout);
     let state = Arc::new(ServiceState::new(backend));
     let mut had_client = false;
     let mut idle_since = None;
@@ -90,7 +95,8 @@ pub fn run(options: ServiceOptions, backend: Arc<dyn Backend>) -> io::Result<()>
                 });
             }
             Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
-                if had_client
+                if idle_timeout_enabled
+                    && had_client
                     && state.active_connections.load(Ordering::SeqCst) == 0
                     && state.open_windows.load(Ordering::SeqCst) == 0
                 {
@@ -345,6 +351,12 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         panic!("socket was not created: {}", path.display());
+    }
+
+    #[test]
+    fn zero_idle_timeout_disables_idle_shutdown() {
+        assert!(!idle_shutdown_enabled(Duration::ZERO));
+        assert!(idle_shutdown_enabled(Duration::from_millis(1)));
     }
 
     #[test]

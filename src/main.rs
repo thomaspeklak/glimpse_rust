@@ -12,7 +12,7 @@ use glimpse_host_ui::service::{ServiceOptions, run};
 struct Args {
     #[arg(long)]
     socket: PathBuf,
-    #[arg(long, default_value_t = 30000)]
+    #[arg(long, default_value_t = 30000, help = "Idle shutdown timeout in ms (0 disables idle shutdown)")]
     idle_timeout_ms: u64,
     #[arg(long, default_value = "stub")]
     renderer: String,
